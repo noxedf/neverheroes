@@ -121,7 +121,7 @@ $("tela").addEventListener("click", (e) => {
   const v = rolar(b.dataset.roll);
   setPath(data, b.dataset.alvo, v);
   const i = $("tela").querySelector('[data-k="' + b.dataset.alvo + '"]'); if (i) i.value = v;
-  marcarSujo();
+  validar(); marcarSujo();
 });
 
 $("inRetrato").addEventListener("change", async (e) => {
@@ -171,12 +171,13 @@ function renderDoms(focoNovo) {
       if ((d.nome.trim() || d.categorias.trim() || d.image) && !await confirmar("Remover o dom \"" + (d.nome.trim() || "Dom " + (i + 2)) + "\"?")) return;
       data.domsExtra.splice(i, 1); renderDoms(); marcarSujo();
     });
-    lista.append(el("div", { class: "dom-card extra" },
+    const card = el("div", { class: "dom-card extra" },
       el("div", { class: "dom-card-head" }, el("span", { class: "dom-chip", text: "Dom " + (i + 2) }), rm),
       el("div", { class: "dom" },
         el("div", { class: "l2" }, el("span", { text: "Dom" }), nome),
         el("div", { class: "l2" }, el("span", { text: "Categorias" }), cat)),
-      blocoImagemDom(d)));
+      blocoImagemDom(d));
+    card._obj = d; lista.append(card);
   });
   $("btnAddDom").hidden = data.domsExtra.length >= MAX_DOMS_EXTRA;
   if (focoNovo) { const ins = lista.querySelectorAll(".dom-card.extra input[type=text]"); if (ins.length >= 2) ins[ins.length - 2].focus(); }
@@ -319,14 +320,14 @@ function renderLista(chave) {
   const lista = $(chave); lista.textContent = "";
   const custo = chave === "habilidades";
   data[chave].forEach((it, i) => {
-    const w = el("div", { class: "item" });
+    const w = el("div", { class: "item" }); w._obj = it;
     const nome = el("input", { type: "text", class: "nome", maxlength: "80", placeholder: "Nome", "aria-label": "Nome" });
     nome.value = it.nome || ""; nome.addEventListener("input", () => { it.nome = nome.value; marcarSujo(); });
     w.append(nome);
     if (custo) {
-      const c = el("input", { type: "number", class: "custo", min: "0", placeholder: "Custo EDOM", "aria-label": "Custo de EDOM" });
-      c.value = it.custo === undefined ? "" : it.custo;
-      c.addEventListener("input", () => { it.custo = c.value === "" ? "" : Number(c.value); marcarSujo(); });
+      const c = el("input", { type: "text", class: "custo", maxlength: "60", placeholder: "Custo (ex.: 10 EDOM)", "aria-label": "Custo da habilidade", title: "Escreva o custo como quiser: 10 EDOM, 5 de HP, 1 turno…" });
+      c.value = it.custo === undefined || it.custo === null ? "" : it.custo;
+      c.addEventListener("input", () => { it.custo = c.value; marcarSujo(); });
       w.append(c);
     }
     const t = el("textarea", { rows: "3", maxlength: "1500", placeholder: "Descrição", "aria-label": "Descrição" });
@@ -382,7 +383,9 @@ async function salvar(ficar) {
   const docData = {
     info: data.info, dom: data.dom,
     domsExtra: data.domsExtra.filter((d) => d.nome.trim() || d.categorias.trim() || d.image), status: data.status,
-    inventario: itens.length ? itens : [], habilidades: data.habilidades, passivas: data.passivas,
+    inventario: itens.length ? itens : [],
+    habilidades: data.habilidades.filter((h) => String(h.nome).trim() || String(h.custo || "").trim() || String(h.desc).trim() || h.image),
+    passivas: data.passivas.filter((h) => String(h.nome).trim() || String(h.desc).trim() || h.image),
     aparencia: data.aparencia, retrato: data.retrato,
     nome: String(data.info.nome || "").trim() || "Sem nome",
     ownerUid: raw.ownerUid, ownerName: raw.ownerName || "", updatedAt: serverTimestamp()
@@ -497,17 +500,17 @@ const medirTopo = () => { const t = $("topbar"); document.documentElement.style.
 medirTopo(); addEventListener("resize", medirTopo);
 
 // itens de habilidades, passivas e doms extras: botão para recolher cada um
-const mini = { habilidades: new Set(), passivas: new Set(), domsExtra: new Set() };
+const mini = { habilidades: new WeakSet(), passivas: new WeakSet(), domsExtra: new WeakSet() };
 function compactar(listaId, seletor) {
   const lista = $(listaId), fechados = mini[listaId];
   const varrer = () => lista.querySelectorAll(":scope > " + seletor).forEach((w, i) => {
     if (w.querySelector(".min-toggle")) return;
     const b = el("button", { type: "button", class: "min-toggle", "aria-label": "Recolher ou expandir", text: "▾" });
-    const aplicar = (f) => { w.classList.toggle("mini-fechado", f); b.setAttribute("aria-expanded", String(!f)); if (f) fechados.add(i); else fechados.delete(i); };
+    const aplicar = (f) => { w.classList.toggle("mini-fechado", f); b.setAttribute("aria-expanded", String(!f)); if (w._obj) { if (f) fechados.add(w._obj); else fechados.delete(w._obj); } };
     b.addEventListener("click", () => aplicar(!w.classList.contains("mini-fechado")));
     const cab = w.querySelector(".dom-card-head");
     if (cab) cab.insertBefore(b, cab.lastElementChild); else w.append(b);
-    aplicar(fechados.has(i));
+    aplicar(!!w._obj && fechados.has(w._obj));
   });
   new MutationObserver(varrer).observe(lista, { childList: true }); varrer();
 }

@@ -81,6 +81,7 @@ A mesma edição promove qualquer outra pessoa. Quem já tinha a coleção `admi
 - Conta: a barra do topo mostra foto, nome e papel (Jogador ou Mestre) em todas as páginas, inclusive no Conceitos. Quem não entrou vê o botão Entrar. No celular a conta fica ao lado do ☰.
 - Status: Sorte, Vontade, Foco, Destreza, Força, Agilidade, Intelecto, Constituição, Carisma e **Instintos**. Fichas antigas, sem Instintos, abrem normalmente com o campo vazio.
 - O botão 🎲 rola 1d20 nos status e 2d20 no HP.
+- Habilidades: o **Custo** é um campo de texto livre (ex.: `10 EDOM`, `5 HP + 1 turno`). Fichas antigas, com só um número, continuam aparecendo como "N EDOM".
 - Habilidades e passivas aceitam uma imagem ou GIF de visualização (clique nela para ampliar). A Aparência tem a imagem do personagem em tamanho grande, sem recorte; o retrato pequeno de Informações e da lista de fichas usa essa mesma imagem.
 - GIFs entram animados e sem alteração, com limite de 400 KB (450 KB na Aparência). Imagens comuns são reduzidas automaticamente. Tudo fica guardado no próprio documento da ficha, que tem limite de cerca de 900 KB no total.
 - Fotos de perfil e imagens dos itens continuam sendo redimensionadas no navegador.

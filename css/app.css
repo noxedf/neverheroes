@@ -160,7 +160,8 @@ textarea{resize:vertical;line-height:1.45}
 .lista-itens{display:grid;gap:.7rem;margin-bottom:.8rem}
 .item{display:grid;grid-template-columns:1fr auto;gap:.4rem .5rem;padding:.7rem;border:1px solid var(--steel);background:rgba(35,35,41,.4)}
 .item .nome{font-family:var(--head);font-weight:700}
-.item .custo{width:6.4rem;text-align:center}
+.item .custo{width:11rem;max-width:42vw;text-align:left}
+@media (max-width:480px){.item .custo{grid-column:1/-1;width:100%;max-width:none}}
 .item textarea,.item .rm{grid-column:1/-1}
 .item .rm{justify-self:end}
 .retrato{display:flex;gap:1.1rem;align-items:flex-start;flex-wrap:wrap;margin-bottom:1rem}
@@ -281,7 +282,7 @@ a:focus-visible{outline:2px solid var(--crimson-hi);outline-offset:3px}
 .sheet-item p{margin:.4rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .si-head{display:flex;justify-content:space-between;gap:.8rem;align-items:baseline;flex-wrap:wrap}
 .si-name{font-family:var(--head);font-weight:700;color:var(--gold-hi)}
-.si-meta{font-size:.85rem;color:var(--muted);border:1px solid var(--steel);border-radius:20px;padding:.05rem .7rem}
+.si-meta{max-width:100%;overflow-wrap:anywhere;font-size:.85rem;color:var(--muted);border:1px solid var(--steel);border-radius:20px;padding:.05rem .7rem}
 .sheet-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 
 /* inventário: resumo/medidor */

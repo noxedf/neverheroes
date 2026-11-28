@@ -81,7 +81,7 @@ export function normalizar(raw) {
   else inv = [];
   const lista = (l, comCusto) => (Array.isArray(l) ? l : []).map((x) => ({
     nome: String((x && x.nome) || "").slice(0, 80),
-    ...(comCusto ? { custo: x && x.custo !== undefined && x.custo !== "" ? num(x.custo, "") : "" } : {}),
+    ...(comCusto ? { custo: x && x.custo !== undefined && x.custo !== null ? String(x.custo).trim().slice(0, 60) : "" } : {}),
     desc: String((x && x.desc) || "").slice(0, 1500),
     image: safeImg(x && x.image)
   }));
@@ -96,6 +96,13 @@ export function normalizar(raw) {
     aparencia: String(raw.aparencia || ""),
     retrato: safeImg(raw.retrato)
   };
+}
+
+// Custo de habilidade: texto livre. Só número (fichas antigas) continua aparecendo como "N EDOM".
+export function custoTexto(c) {
+  const t = String(c == null ? "" : c).trim();
+  if (!t) return "";
+  return /^\d+([.,]\d+)?$/.test(t) ? t + " EDOM" : t;
 }
 
 export const nomesNaoVazios = (items) => (items || []).filter((i) => String(i.name || "").trim());

@@ -2,7 +2,7 @@ import { db, guard, renderTopbar, el } from "./fb.js";
 import { doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { aviso, confirmar } from "./ui.js";
 import { ico } from "./icons.js";
-import { ampliarImagem, STATUS, esc, fmt, num, normalizar, nomesNaoVazios, resumoEspaco, tipoRotulo, tipoIcone, hpDaFicha } from "./ficha-shared.js";
+import { custoTexto, ampliarImagem, STATUS, esc, fmt, num, normalizar, nomesNaoVazios, resumoEspaco, tipoRotulo, tipoIcone, hpDaFicha } from "./ficha-shared.js";
 import { avisarMesas } from "./ficha-mesa-sync.js";
 
 const { user, profile } = await guard();
@@ -67,8 +67,8 @@ function render() {
   const d = data, i = d.info, dm = d.dom;
   const itens = nomesNaoVazios(d.inventario);
   const nome = i.nome || raw.nome || "Sem nome";
-  const habs = d.habilidades.filter((h) => h.nome || h.desc);
-  const pass = d.passivas.filter((h) => h.nome || h.desc);
+  const habs = d.habilidades.filter((h) => h.nome || h.desc || h.image || String(h.custo || "").trim());
+  const pass = d.passivas.filter((h) => h.nome || h.desc || h.image);
 
   content.innerHTML = `
   <div class="toolbar view-actions">
@@ -138,7 +138,7 @@ function render() {
     <section class="bloco">
       <div class="aba"><i>✦</i>Habilidades</div>
       <div class="corpo">
-        ${habs.length ? `<div class="sheet-item-list">${habs.map((h) => `<div class="sheet-item"><div class="si-head"><span class="si-name">${esc(h.nome || "Sem nome")}</span>${h.custo !== "" && h.custo != null ? `<span class="si-meta">${esc(h.custo)} EDOM</span>` : ""}</div>${h.image ? `<img loading="lazy" decoding="async" class="si-img" data-zoom src="${h.image}" alt="${esc(h.nome || "Habilidade")}">` : ""}${h.desc ? `<p>${esc(h.desc)}</p>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">Nenhuma habilidade.</p>`}
+        ${habs.length ? `<div class="sheet-item-list">${habs.map((h) => `<div class="sheet-item"><div class="si-head"><span class="si-name">${esc(h.nome || "Sem nome")}</span>${custoTexto(h.custo) ? `<span class="si-meta">${esc(custoTexto(h.custo))}</span>` : ""}</div>${h.image ? `<img loading="lazy" decoding="async" class="si-img" data-zoom src="${h.image}" alt="${esc(h.nome || "Habilidade")}">` : ""}${h.desc ? `<p>${esc(h.desc)}</p>` : ""}</div>`).join("")}</div>` : `<p class="hint" style="margin:0">Nenhuma habilidade.</p>`}
       </div>
     </section>
 
