@@ -1,0 +1,76 @@
+/* Biblioteca de Monstros e NPCs no Painel do Mestre.
+   As regras .npc-lib-* vêm do CSS da mesa (mesa-base.css); aqui elas ganham as variáveis do tema
+   do painel e os estilos básicos de formulário/botão que a mesa já tinha. */
+@keyframes hs-fade-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#biblioteca{--bg-alt:#15151a;--panel:#18181c;--panel-2:#202026;--hairline:#3a3a43;--hairline-soft:#2b2b32;--ink:#ddd7c8;--ink-dim:#bdb7aa;--ink-mute:#a39e92;--seal:#a3151f;--seal-bright:#d9343f;--gold:#c9a24b;--gold-dim:#8a6a22;--benign:#6f9a75;--steel:#7f8ea3;--radius:3px;font-size:1rem}
+
+/* abas do painel */
+.mestre-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1.2rem;border-bottom:1px solid var(--steel)}
+.mestre-tab{font-family:var(--head);font-weight:700;letter-spacing:.06em;font-size:.85rem;padding:.6rem 1.1rem;cursor:pointer;color:var(--muted);background:transparent;border:1px solid transparent;border-bottom:0;margin-bottom:-1px}
+.mestre-tab:hover{color:var(--gold-hi)}
+.mestre-tab[aria-selected="true"]{color:var(--gold-hi);background:var(--graphite);border-color:var(--steel)}
+.biblioteca-dica{color:var(--muted);font-size:1.02rem;margin:0 0 1rem}
+
+/* ---- regras da biblioteca (copiadas de mesa-base.css) ---- */
+.npc-lib-form-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;font-family:'Cinzel',serif;color:var(--gold);font-size:14.5px;letter-spacing:.02em;background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--hairline-soft);border-radius:var(--radius);padding:11px 14px;cursor:pointer;margin-bottom:0;text-align:left;transition:border-color .15s,color .15s}
+.npc-lib-form-toggle:hover{border-color:var(--gold-dim)}
+.npc-lib-form-toggle-chevron{color:var(--ink-mute);font-size:12px;flex:0 0 auto;transition:transform .15s ease}
+.npc-lib-form-toggle-locked{cursor:default}
+.npc-lib-form{position:relative;overflow:hidden;background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--hairline-soft);border-top:none;border-radius:0 0 var(--radius) var(--radius);padding:14px 16px 16px;box-shadow:0 8px 20px -14px rgba(0,0,0,.55);max-height:900px;transition:max-height .2s ease,padding .2s ease,opacity .15s ease;opacity:1}
+.npc-lib-form.npc-lib-form-collapsed{max-height:0;padding-top:0;padding-bottom:0;opacity:0;border:none;box-shadow:none;pointer-events:none}
+.npc-lib-form-grid{display:flex;gap:14px;align-items:flex-start}
+.npc-lib-form-grid > div{flex:1 1 auto;min-width:0}
+.npc-lib-preview{width:76px;height:76px;object-fit:cover;border-radius:var(--radius);flex:0 0 auto;border:1px solid var(--gold-dim);box-shadow:0 4px 14px -8px rgba(0,0,0,.6)}
+.npc-lib-color-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--ink-mute);margin-top:10px}
+.npc-lib-color-row input[type="color"]{width:40px;height:28px;padding:0;border:1px solid var(--hairline);border-radius:6px;background:none;cursor:pointer}
+.npc-lib-subhead{color:var(--ink-mute);font-size:12px;letter-spacing:.03em;text-transform:uppercase;margin:14px 0 6px}
+.npc-lib-hp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.npc-lib-hp-field{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--ink-mute)}
+.npc-lib-hp-field input{background:var(--bg-alt);border:1px solid var(--hairline);color:var(--ink);border-radius:6px;padding:6px 8px;font-size:13px}
+.npc-lib-vision-toggle{margin-top:12px}
+.npc-lib-form-actions{display:flex;gap:10px;margin-top:12px}
+.npc-lib-section-head{display:flex;align-items:center;gap:10px;margin:22px 0 14px;padding-bottom:10px;position:relative}
+.npc-lib-section-head::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--hairline-soft),var(--hairline-soft) 60%,transparent)}
+.npc-lib-section-title{font-family:'Cinzel',serif;color:var(--gold);font-size:14.5px;display:flex;align-items:center;gap:8px}
+.npc-lib-section-title::after{content:'';width:6px;height:6px;background:var(--seal-bright);transform:rotate(45deg);flex-shrink:0;opacity:.85}
+.npc-lib-count{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--ink-mute);border:1px solid var(--hairline);border-radius:20px;padding:2px 9px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;white-space:nowrap}
+.npc-lib-filter-row{display:flex;gap:8px;margin-bottom:14px}
+.npc-lib-search-wrap{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center}
+.npc-lib-search-icon{position:absolute;left:9px;font-size:12px;opacity:.6;pointer-events:none}
+.npc-lib-filter-row input[type="text"]{width:100%;background:var(--bg-alt);border:1px solid var(--hairline);color:var(--ink);border-radius:20px;padding:7px 10px 7px 28px;font-size:13px;transition:border-color .15s}
+.npc-lib-filter-row select{flex:0 0 auto;background:var(--bg-alt);border:1px solid var(--hairline);color:var(--ink-mute);border-radius:20px;padding:7px 10px;font-size:12px;max-width:118px;transition:border-color .15s}
+.npc-lib-filter-row input[type="text"]:focus,.npc-lib-filter-row select:focus{border-color:var(--gold-dim);color:var(--ink);outline:none}
+.npc-lib-empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--ink-mute);font-size:13.5px;padding:32px 16px;border:1px dashed var(--hairline);border-radius:var(--radius);background:radial-gradient(ellipse at center,rgba(201,162,75,.04),transparent 70%)}
+.npc-lib-empty-icon{font-size:30px;opacity:.55}
+.npc-lib-empty p{margin:0;line-height:1.5}
+.npc-lib-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:11px}
+.npc-lib-card{display:flex;align-items:center;gap:11px;padding:10px 12px;min-width:0;border:1px solid var(--hairline-soft);border-radius:var(--radius);background:linear-gradient(135deg,var(--bg-alt),var(--panel-2));transition:border-color .18s,transform .18s,box-shadow .18s;animation:hs-fade-up .28s ease-out backwards}
+.npc-lib-card:hover{border-color:var(--npc-color,var(--gold-dim));transform:translateY(-2px);box-shadow:0 8px 18px -10px rgba(0,0,0,.6),0 0 0 1px color-mix(in srgb,var(--npc-color,var(--gold-dim)) 45%,transparent)}
+.npc-lib-thumb-ring{flex:0 0 auto;width:52px;height:52px;border-radius:50%;padding:2px;background:conic-gradient(from 180deg,var(--npc-color,var(--gold-dim)),transparent 40%,transparent 60%,var(--npc-color,var(--gold-dim)));display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px -4px rgba(0,0,0,.65);transition:transform .18s}
+.npc-lib-card:hover .npc-lib-thumb-ring{transform:scale(1.06)}
+.npc-lib-thumb{width:100%;height:100%;object-fit:cover;border-radius:50%;border:2px solid var(--bg-alt)}
+.npc-lib-thumb-ph{width:100%;height:100%;border-radius:50%;border:2px solid var(--bg-alt);display:flex;align-items:center;justify-content:center;font-size:19px;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--npc-color,var(--gold-dim)) 35%,var(--bg-alt)),var(--bg-alt) 75%)}
+.npc-lib-info{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
+.npc-lib-info b{font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.npc-lib-badges{display:flex;flex-wrap:wrap;gap:5px}
+.npc-lib-badge{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.02em;padding:2px 7px;border-radius:20px;background:rgba(255,255,255,.04);color:var(--ink-mute);border:1px solid var(--hairline-soft);white-space:nowrap}
+.npc-lib-badge-hp{color:var(--seal-bright);border-color:rgba(163,21,31,.35)}
+.npc-lib-badge-vision{color:var(--gold);border-color:rgba(201,162,75,.35)}
+.npc-lib-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+@media (max-width:520px){.npc-lib-hp-grid{grid-template-columns:repeat(2,1fr)}.npc-lib-form-grid{flex-direction:column}.npc-lib-preview{width:100%;height:120px}}
+
+/* ---- formulário e botões básicos dentro da biblioteca ---- */
+#biblioteca .hidden{display:none!important}
+#biblioteca .tc-meta{color:var(--ink-mute);font-size:.9rem}
+#biblioteca .field{margin:0 0 .8rem}
+#biblioteca input[type=text],#biblioteca input[type=number],#biblioteca select{width:100%;background:var(--bg-alt);border:1px solid var(--hairline);color:var(--ink);padding:.5rem .7rem;border-radius:var(--radius);font:inherit;font-size:1rem}
+#biblioteca input[type=file]{width:100%;color:var(--ink-mute);font-size:.9rem}
+#biblioteca input:focus,#biblioteca select:focus{outline:none;border-color:var(--gold)}
+#biblioteca .btn.small{width:auto;min-width:0;padding:.4rem .9rem;font-size:.78rem}
+#biblioteca .btn.secondary{background:transparent;color:var(--gold-hi);box-shadow:none;border:1px solid var(--gold-lo)}
+#biblioteca .error-msg{background:rgba(163,21,31,.12);border:1px solid var(--seal);color:#e8a6a6;padding:.6rem .9rem;border-radius:var(--radius);font-size:.95rem;margin:0 0 .8rem}
+#biblioteca .skill-remove{background:none;border:none;color:var(--ink-mute);cursor:pointer;font-size:1.2rem;padding:0 .4rem}
+#biblioteca .skill-remove:hover{color:var(--seal-bright)}
+#biblioteca .inv-consumable-toggle{display:flex;align-items:center;gap:.4rem;font-size:.9rem;color:var(--ink-mute);cursor:pointer;margin:0}
+#biblioteca .inv-consumable-toggle input{width:auto;margin:0}
+.npc-lib-badge-armor{color:#b9c6d8;border-color:rgba(159,179,204,.4)}

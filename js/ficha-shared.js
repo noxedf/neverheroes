@@ -22,17 +22,23 @@ export function safeImg(v) {
 }
 
 export function itemVazio() {
-  return { name: "", espaco: 1, qty: 1, tipo: "comum", effectValue: "", effectDesc: "", backpackEquipped: false, backpackBonus: 0, description: "", image: "" };
+  return { name: "", espaco: 1, qty: 1, tipo: "comum", effectValue: "", effectDesc: "", backpackEquipped: false, backpackBonus: 0, armorHpMax: 0, armorHp: 0, armorEquipped: false, description: "", image: "" };
 }
 export function itemShape(it) {
   if (typeof it === "string") return { ...itemVazio(), name: it.slice(0, 80) };
   it = it || {};
   const q = parseInt(it.qty, 10);
+  const tipo = it.tipo === "consumivel" || it.tipo === "mochila" || it.tipo === "armadura" ? it.tipo : "comum";
+  // Armadura: "HP-Armor" é a durabilidade; o dano tira dela antes de tirar do HP normal.
+  const aMax = tipo === "armadura" ? Math.max(0, Math.round(num(it.armorHpMax, 0))) : 0;
+  const aTem = it.armorHp !== undefined && it.armorHp !== "" && it.armorHp !== null;
+  const aCur = tipo === "armadura" ? Math.max(0, Math.min(aMax, Math.round(aTem ? num(it.armorHp, 0) : aMax))) : 0;
   return {
     name: String(it.name || "").slice(0, 80),
     espaco: Math.max(0, num(it.espaco, 1)),
     qty: isNaN(q) ? 1 : Math.max(0, q),
-    tipo: it.tipo === "consumivel" || it.tipo === "mochila" ? it.tipo : "comum",
+    tipo,
+    armorHpMax: aMax, armorHp: aCur, armorEquipped: tipo === "armadura" && !!it.armorEquipped,
     effectValue: String(it.effectValue || "").slice(0, 40),
     effectDesc: String(it.effectDesc || "").slice(0, 300),
     backpackEquipped: !!it.backpackEquipped,
@@ -58,7 +64,7 @@ export function nomesDoms(f) {
 export function novaFicha() {
   const status = {}; STATUS.forEach((s) => (status[s[0]] = ""));
   return {
-    info: { nome: "", idade: "", altura: "", fama: 0, hp: "", money: 0, sanidade: 100 },
+    info: { nome: "", idade: "", altura: "", fama: 0, hp: "", hpAtual: "", money: 0, sanidade: 100 },
     dom: { nome: "", categorias: "", edom: 100, edomMax: 100, image: "" },
     domsExtra: [],
     status, inventario: [itemVazio()], habilidades: [], passivas: [], aparencia: "", retrato: ""
@@ -116,8 +122,27 @@ export function resumoEspaco(items) {
     <div class="weight-gauge"><span class="weight-gauge-fill ${st.cls}" style="width:${pct}%"></span></div>
     ${usado > cap ? `<p class="hint" style="margin:.5rem 0 0">Você carrega ${fmt(usado - cap)} de espaço além do limite.</p>` : ""}`;
 }
-export const tipoRotulo = (t) => (t === "consumivel" ? ico("flask") + " Consumível" : t === "mochila" ? ico("bag") + " Mochila" : ico("box") + " Item comum");
-export const tipoIcone = (t) => (t === "consumivel" ? ico("flask") : t === "mochila" ? ico("bag") : ico("box"));
+export const tipoRotulo = (t) => (t === "consumivel" ? ico("flask") + " Consumível" : t === "mochila" ? ico("bag") + " Mochila" : t === "armadura" ? ico("shield") + " Armadura" : ico("box") + " Item comum");
+export const tipoIcone = (t) => (t === "consumivel" ? ico("flask") : t === "mochila" ? ico("bag") : t === "armadura" ? ico("shield") : ico("box"));
+
+// ---- HP e armadura (usados pela ficha e pela mesa) ----
+// info.hp é o HP máximo; info.hpAtual é o HP de agora (vazio = cheio).
+export function hpDaFicha(info) {
+  info = info || {};
+  const max = Math.round(num(info.hp, 0));
+  const tem = info.hpAtual !== undefined && info.hpAtual !== "" && info.hpAtual !== null;
+  const cur = Math.max(0, Math.min(max, Math.round(tem ? num(info.hpAtual, max) : max)));
+  return { max: max > 0 ? max : 0, cur: max > 0 ? cur : 0 };
+}
+// A armadura equipada (só uma por vez). Devolve { i, item } ou null.
+export function armaduraEquipada(items) {
+  const lista = items || [];
+  for (let i = 0; i < lista.length; i++) {
+    const it = lista[i];
+    if (it && it.tipo === "armadura" && it.armorEquipped && it.armorHpMax > 0) return { i, item: it };
+  }
+  return null;
+}
 
 
 // Clique numa imagem para vê-la grande (Esc ou clique fecha).

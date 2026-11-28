@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/topbar.css">
 <link rel="stylesheet" href="css/refino.css">
+<link rel="stylesheet" href="css/npc-lib.css">
 </head>
 <body>
 <header id="topbar"></header>
@@ -25,10 +26,22 @@
     <p>Todas as fichas dos jogadores, agrupadas por jogador.</p>
   </div>
 
-  <div class="toolbar">
-    <input class="grow" type="search" id="busca" placeholder="Buscar por personagem, dom ou jogador…" aria-label="Buscar">
+  <div class="mestre-tabs" role="tablist" aria-label="Seções do painel">
+    <button type="button" class="mestre-tab" role="tab" id="abaFichas" aria-selected="true" aria-controls="painelFichas">Fichas</button>
+    <button type="button" class="mestre-tab" role="tab" id="abaBiblioteca" aria-selected="false" aria-controls="painelBiblioteca">Biblioteca de Monstros e NPCs</button>
   </div>
-  <div id="lista" class="center">Carregando fichas…</div>
+
+  <section id="painelFichas" role="tabpanel" aria-labelledby="abaFichas">
+    <div class="toolbar">
+      <input class="grow" type="search" id="busca" placeholder="Buscar por personagem, dom ou jogador…" aria-label="Buscar">
+    </div>
+    <div id="lista" class="center">Carregando fichas…</div>
+  </section>
+
+  <section id="painelBiblioteca" role="tabpanel" aria-labelledby="abaBiblioteca" hidden>
+    <p class="biblioteca-dica">Monte seu bestiário uma vez: nome, imagem, cor, HP, HP-Armor e visão. No Tabletop, abra <b>Biblioteca de NPCs/Monstros</b> e use <b>+ Mesa</b> para colocar o token pronto na cena. Cada Mestre vê só a própria biblioteca.</p>
+    <div id="biblioteca"></div>
+  </section>
 </main>
 
 <script type="module">
@@ -36,7 +49,7 @@ import { db, guard, renderTopbar, avatarNode, el, fmtData, domThumb } from "./js
 import { nomesDoms } from "./js/ficha-shared.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-const { profile } = await guard("master");
+const { user, profile } = await guard("master");
 renderTopbar(profile, "master", "Painel do Mestre");
 
 const lista = document.getElementById("lista");
@@ -90,6 +103,27 @@ try {
   lista.append(el("div", { class: "msg", text: "Erro ao carregar (" + (e.code || e.message) + "). Confira se as regras do Firestore foram atualizadas." }));
 }
 document.getElementById("busca").addEventListener("input", desenhar);
+
+// Abas: Fichas / Biblioteca de Monstros e NPCs (a biblioteca só carrega quando é aberta)
+const abas = { fichas: ["abaFichas", "painelFichas"], biblioteca: ["abaBiblioteca", "painelBiblioteca"] };
+let bibliotecaCarregada = false;
+function abrirAba(qual) {
+  Object.keys(abas).forEach((k) => {
+    const [a, p] = abas[k];
+    document.getElementById(a).setAttribute("aria-selected", String(k === qual));
+    document.getElementById(p).hidden = k !== qual;
+  });
+  if (qual === "biblioteca" && !bibliotecaCarregada) {
+    bibliotecaCarregada = true;
+    import("./js/master-biblioteca.js")
+      .then((m) => m.abrirBiblioteca(user.uid, document.getElementById("biblioteca")))
+      .catch((e) => { bibliotecaCarregada = false; document.getElementById("biblioteca").textContent = "Erro ao abrir a biblioteca (" + (e.message || e) + ")."; });
+  }
+  try { history.replaceState(null, "", qual === "biblioteca" ? "#biblioteca" : location.pathname + location.search); } catch (e) { /* ok */ }
+}
+document.getElementById("abaFichas").addEventListener("click", () => abrirAba("fichas"));
+document.getElementById("abaBiblioteca").addEventListener("click", () => abrirAba("biblioteca"));
+if (location.hash === "#biblioteca") abrirAba("biblioteca");
 </script>
 <script type="module" src="js/ui.js"></script>
 </body>

@@ -1,6 +1,7 @@
 import { db, guard, renderTopbar, el, resizeImage, prepararImagem } from "./fb.js";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { aviso, confirmar } from "./ui.js";
+import { camposDoToken } from "./ficha-mesa-sync.js";
 import { ico, pintarIcones } from "./icons.js";
 import { STATUS, esc, num, fmt, normalizar, itemVazio, resumoEspaco, tipoRotulo, domExtraVazio } from "./ficha-shared.js";
 
@@ -91,6 +92,8 @@ function validar() {
   const sn = data.info.sanidade, a = num(data.dom.edom, 0), m = num(data.dom.edomMax, 0);
   $("f-san").classList.toggle("invalido", sn !== "" && sn != null && (sn < 0 || sn > 100));
   $("f-edom").classList.toggle("invalido", m > 0 && a > m);
+  const hpM = num(data.info.hp, 0), hpA = data.info.hpAtual;
+  $("f-hpatual").classList.toggle("invalido", hpA !== "" && hpA != null && hpM > 0 && num(hpA, 0) > hpM);
 }
 validar();
 
@@ -204,12 +207,19 @@ function blocoItem(it, i, total) {
       </button>
       <div class="inv-item-acc-body">
         <div class="item-type-row">
-          <label class="item-type-chip"><input type="checkbox" data-tipo="consumivel" data-i="${i}" ${it.tipo === "consumivel" ? "checked" : ""} ${it.tipo === "mochila" ? "disabled" : ""}> ${ico("flask")} Consumível</label>
-          <label class="item-type-chip backpack"><input type="checkbox" data-tipo="mochila" data-i="${i}" ${it.tipo === "mochila" ? "checked" : ""} ${it.tipo === "consumivel" ? "disabled" : ""}> ${ico("bag")} Mochila</label>
+          <label class="item-type-chip"><input type="checkbox" data-tipo="consumivel" data-i="${i}" ${it.tipo === "consumivel" ? "checked" : ""} ${it.tipo === "mochila" || it.tipo === "armadura" ? "disabled" : ""}> ${ico("flask")} Consumível</label>
+          <label class="item-type-chip backpack"><input type="checkbox" data-tipo="mochila" data-i="${i}" ${it.tipo === "mochila" ? "checked" : ""} ${it.tipo === "consumivel" || it.tipo === "armadura" ? "disabled" : ""}> ${ico("bag")} Mochila</label>
+          <label class="item-type-chip armor"><input type="checkbox" data-tipo="armadura" data-i="${i}" ${it.tipo === "armadura" ? "checked" : ""} ${it.tipo === "consumivel" || it.tipo === "mochila" ? "disabled" : ""}> ${ico("shield")} Armadura</label>
         </div>
         ${it.tipo === "consumivel" ? `<div class="item-detail inv-effect-fields">
           <input type="text" maxlength="40" data-f="effectValue" data-i="${i}" placeholder="Dado/valor (ex.: 1d8+2)" value="${esc(it.effectValue)}">
           <input type="text" maxlength="300" data-f="effectDesc" data-i="${i}" placeholder="Descrição do efeito (ex.: cura 1d8)" value="${esc(it.effectDesc)}">
+        </div>` : ""}
+        ${it.tipo === "armadura" ? `<div class="item-detail inv-armor-fields">
+          <label class="item-equip-toggle"><input type="checkbox" data-armor-equip="${i}" ${it.armorEquipped ? "checked" : ""}> <span>Equipada agora</span></label>
+          <label class="inv-backpack-bonus"><span>${ico("shield")} HP-Armor máx.</span><input type="number" min="0" step="1" data-f="armorHpMax" data-i="${i}" value="${esc(it.armorHpMax)}"></label>
+          <label class="inv-backpack-bonus"><span>${ico("shield")} HP-Armor atual</span><input type="number" min="0" step="1" data-f="armorHp" data-i="${i}" value="${esc(it.armorHp)}"></label>
+          <p class="hint" style="margin:.4rem 0 0">Só uma armadura fica equipada por vez. Na mesa, o dano tira primeiro do HP-Armor e só o que sobra tira do HP. Zerou, a armadura quebrou: conserte subindo o HP-Armor atual.</p>
         </div>` : ""}
         ${it.tipo === "mochila" ? `<div class="item-detail inv-backpack-fields">
           <label class="item-equip-toggle"><input type="checkbox" data-equip="${i}" ${it.backpackEquipped ? "checked" : ""}> <span>Equipada agora</span></label>
@@ -252,6 +262,14 @@ box.addEventListener("input", (e) => {
   const t = e.target, f = t.dataset.f; if (!f) return;
   const it = data.inventario[+t.dataset.i]; if (!it) return;
   if (f === "espaco" || f === "backpackBonus") it[f] = Math.max(0, num(t.value, 0));
+  else if (f === "armorHpMax") {
+    const antes = it.armorHpMax || 0, cheia = (it.armorHp || 0) >= antes;
+    it.armorHpMax = Math.max(0, Math.round(num(t.value, 0)));
+    // armadura que estava inteira continua inteira; senão só não pode passar do novo máximo
+    it.armorHp = cheia ? it.armorHpMax : Math.min(it.armorHp || 0, it.armorHpMax);
+    const cur = box.querySelector('[data-f="armorHp"][data-i="' + t.dataset.i + '"]'); if (cur) cur.value = it.armorHp;
+  }
+  else if (f === "armorHp") it.armorHp = Math.max(0, Math.min(it.armorHpMax || 0, Math.round(num(t.value, 0))));
   else if (f === "qty") it.qty = Math.max(0, parseInt(t.value, 10) || 0);
   else it[f] = t.value;
   const sub = box.querySelector('[data-sub="' + t.dataset.i + '"]');
@@ -263,6 +281,11 @@ box.addEventListener("change", async (e) => {
   if (t.dataset.tipo) {
     const it = data.inventario[+t.dataset.i];
     it.tipo = t.checked ? t.dataset.tipo : "comum";
+    if (it.tipo !== "armadura") it.armorEquipped = false;
+    renderInv(); marcarSujo();
+  } else if (t.dataset.armorEquip !== undefined) {
+    const k = +t.dataset.armorEquip;
+    data.inventario.forEach((x, j) => { x.armorEquipped = j === k && x.tipo === "armadura" && t.checked; });
     renderInv(); marcarSujo();
   } else if (t.dataset.equip !== undefined) {
     data.inventario[+t.dataset.equip].backpackEquipped = t.checked; resumo(); marcarSujo();
@@ -281,7 +304,7 @@ box.addEventListener("click", async (e) => {
     if (!data.inventario.length) data.inventario.push(itemVazio());
     renderInv(); marcarSujo();
   } else if (b.dataset.dup !== undefined) {
-    const i = +b.dataset.dup; data.inventario.splice(i + 1, 0, { ...data.inventario[i], backpackEquipped: false }); aberto[i + 1] = true; renderInv(); marcarSujo();
+    const i = +b.dataset.dup; data.inventario.splice(i + 1, 0, { ...data.inventario[i], backpackEquipped: false, armorEquipped: false }); aberto[i + 1] = true; renderInv(); marcarSujo();
   } else if (b.dataset.imgRm !== undefined) {
     data.inventario[+b.dataset.imgRm].image = ""; renderInv(); marcarSujo();
   } else if (b.dataset.acc !== undefined) {
@@ -411,7 +434,7 @@ async function sincronizarTokens(d) {
     try {
       const ref = doc(db, "tables", t, "tokens", user.uid);
       const s = await getDoc(ref);
-      if (s.exists() && s.data().sheetId === id) await updateDoc(ref, { name: d.nome, image: img || s.data().image || "", updatedAt: serverTimestamp() });
+      if (s.exists() && s.data().sheetId === id) await updateDoc(ref, { name: d.nome, image: img || s.data().image || "", ...camposDoToken(d, true), updatedAt: serverTimestamp() });
     } catch (e) { /* mesa apagada ou sem permissão */ }
   }
 }

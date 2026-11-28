@@ -98,17 +98,41 @@ await tableRef.delete();
 
 /* ---------- ficha do Never Heroes -> "sheet" que a mesa entende ---------- */
 function nhImgOk(v) { return typeof v === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(v) ? v : ''; }
+function nhInt(v, d) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? Math.round(n) : d; }
+// info.hp = HP máximo; info.hpAtual = HP de agora (vazio = cheio).
+function nhHpInfo(f) {
+const info = (f && f.info) || {};
+const max = nhInt(info.hp, 0);
+if (!(max > 0)) return { max: 0, cur: 0 };
+const tem = info.hpAtual !== undefined && info.hpAtual !== null && info.hpAtual !== '';
+return { max, cur: Math.max(0, Math.min(max, tem ? nhInt(info.hpAtual, max) : max)) };
+}
+// Armadura equipada da ficha (só uma por vez): o "HP-Armor" dela vira o HP de armadura do token.
+function nhEquippedArmor(f) {
+const inv = (f && Array.isArray(f.inventario)) ? f.inventario : [];
+for (let i = 0; i < inv.length; i++) {
+const it = inv[i];
+if (!it || typeof it !== 'object' || it.tipo !== 'armadura' || !it.armorEquipped) continue;
+const max = Math.max(0, nhInt(it.armorHpMax, 0));
+if (!(max > 0)) continue;
+const tem = it.armorHp !== undefined && it.armorHp !== null && it.armorHp !== '';
+return { index: i, label: String(it.name || 'Armadura').slice(0, 80), max, cur: Math.max(0, Math.min(max, tem ? nhInt(it.armorHp, max) : max)) };
+}
+return null;
+}
 function nhSheetFromFicha(id, f) {
 f = f || {};
 const info = f.info || {};
-const hp = parseFloat(String(info.hp == null ? '' : info.hp).replace(',', '.'));
+const hp = nhHpInfo(f);
 return {
 id,
 raw: f,
 characterName: String(info.nome || f.nome || '').trim() || 'Sem nome',
 // retrato = imagem do personagem (Aparência); 'aparencia' é só o texto
 appearanceImage: nhImgOk(f.retrato),
-hpMax: isFinite(hp) && hp > 0 ? Math.round(hp) : null
+hpMax: hp.max > 0 ? hp.max : null,
+hpCur: hp.cur,
+armor: nhEquippedArmor(f)
 };
 }
 // Reduz a imagem para caber no token (documento do Firestore tem limite de 1 MB). GIF pequeno entra como está.

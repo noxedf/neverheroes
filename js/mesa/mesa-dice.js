@@ -14,7 +14,35 @@ return armor;
 }
 function nhHpFromSheet(sheet) {
 const m = sheet && sheet.hpMax > 0 ? sheet.hpMax : DEFAULT_PART_HP;
-return { hp: { max: m, cur: m } };
+const c = (sheet && sheet.hpMax > 0 && isFinite(sheet.hpCur)) ? Math.max(0, Math.min(m, sheet.hpCur)) : m;
+return { hp: { max: m, cur: c } };
+}
+// HP de armadura do token = HP-Armor da armadura equipada na ficha (ou 0).
+function nhArmorFromSheet(sheet) {
+const a = sheet && sheet.armor;
+return { hp: a ? { max: a.max, cur: a.cur, label: a.label } : { max: 0, cur: 0 } };
+}
+// Normaliza uma parte { max, cur }: inteiros, sem negativos, atual nunca acima do máximo.
+function nhPart(p) {
+p = p || {};
+const max = Math.max(0, Math.round(Number(p.max)) || 0);
+const cur = Math.max(0, Math.min(max, Math.round(Number(p.cur)) || 0));
+return Object.assign({}, p, { max, cur });
+}
+// Regra do dano: a armadura equipada absorve primeiro; só o que sobra tira do HP.
+// Cura mexe só no HP. Quantidade negativa (ex.: 1d4-5) vale 0: nunca cura nem recarrega a armadura.
+function nhApplyDamage(hpPart, armorPart, action, amount) {
+const hp = nhPart(hpPart), armor = nhPart(armorPart);
+const n = Math.max(0, Math.floor(Number(amount)) || 0);
+const r = { hpBefore: hp.cur, hpMax: hp.max, armorBefore: armor.cur, armorMax: armor.max };
+if (action === 'heal') {
+hp.cur = Math.min(hp.max, hp.cur + n);
+} else {
+const absorbed = Math.min(armor.cur, n);
+armor.cur -= absorbed;
+hp.cur = Math.max(0, hp.cur - (n - absorbed));
+}
+return Object.assign(r, { hp, armor, hpAfter: hp.cur, armorAfter: armor.cur });
 }
 function hpFractionColor(pct) {
 return pct > 60 ? '#7fb27a' : (pct > 25 ? '#d8b45c' : '#c9564f');
@@ -83,44 +111,97 @@ const ref = db.collection('tables').doc(curTable.id).collection('tokens').doc(to
 try {
 const applied = await db.runTransaction(async (tx) => {
 const snap = await tx.get(ref);
-if (!snap.exists) return null;
+if (!snap.exists) return { error: 'o alvo não está mais na mesa.' };
 const data = snap.data();
 const hp = Object.assign({}, defaultTokenHp(), data.hp || {});
 const armor = Object.assign({}, defaultTokenArmor(), data.armor || {});
+let semHp = false;
 const results = partKeys.map(partKey => {
-const part = hp[partKey] || { max: 0, cur: 0 };
-const before = part.cur;
-const armorPart = armor[partKey] || { max: 0, cur: 0 };
-const armorBefore = armorPart.cur;
-let remaining = amount;
-if (action !== 'heal' && armorPart.cur > 0) {
-const absorbed = Math.min(armorPart.cur, amount);
-armor[partKey] = { max: armorPart.max, cur: armorPart.cur - absorbed };
-remaining = amount - absorbed;
-}
-const after = action === 'heal'
-? Math.min(part.max, before + amount)
-: Math.max(0, before - remaining);
-hp[partKey] = { max: part.max, cur: after };
-return { partKey, before, after, max: part.max, armorBefore, armorAfter: armor[partKey].cur, armorMax: armorPart.max };
+const r = nhApplyDamage(hp[partKey], armor[partKey], action, amount);
+if (!(r.hpMax > 0)) semHp = true;
+hp[partKey] = r.hp;
+armor[partKey] = r.armor;
+return { partKey, before: r.hpBefore, after: r.hpAfter, max: r.hpMax, armorBefore: r.armorBefore, armorAfter: r.armorAfter, armorMax: r.armorMax };
 });
+if (semHp) return { error: 'o alvo está sem HP configurado (HP máximo 0). Defina o HP dele em \"Fichas na mesa\".' };
 tx.update(ref, { hp, armor, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
-return { targetName: data.name || 'Token', results, hp, armor, sheetId: data.sheetId || null };
+return { targetName: data.name || 'Token', results, hp, armor, sheetId: data.sheetId || null, ownerId: data.ownerId || null };
 });
-if (applied && applied.sheetId) {
-await syncTokenHpToSheet(applied.sheetId, applied.hp);
-await syncTokenArmorToSheet(applied.sheetId, applied.armor);
-}
+// O token é a "verdade" durante a sessão; a ficha recebe o HP atual e o HP-Armor da armadura.
+if (applied && !applied.error && applied.sheetId) syncTokenToSheet(applied.sheetId, applied.hp, applied.armor, false);
 return applied;
 } catch (err) {
 console.error('Erro ao aplicar dano/cura no HP do alvo:', err);
-return null;
+return { error: (err && (err.code || err.message)) || 'erro desconhecido' };
 }
 }
-// A ficha do Never Heroes não guarda HP atual/máximo separados (info.hp é um valor só), então o HP da mesa
-// vale só dentro da mesa e não é gravado de volta na ficha.
-async function syncTokenHpToSheet() {}
-async function syncTokenArmorToSheet() {}
+// ---- Sincronização token → ficha ----
+// A ficha guarda info.hp (máximo), info.hpAtual e, na armadura equipada, armorHp/armorHpMax.
+// Escritas em lote curto (400 ms) para vários golpes seguidos virarem uma gravação só.
+function nhCanWriteSheet(ownerId) {
+return !!(curUser && (ownerId === curUser.uid || (curProfile && curProfile.role === 'master')));
+}
+const nhSheetSyncQueue = {};
+function syncTokenToSheet(sheetId, hp, armor, syncMax) {
+if (!sheetId) return;
+const tok = Object.values(liveTokens).find(t => t.sheetId === sheetId);
+if (tok && !nhCanWriteSheet(tok.ownerId)) return; // quem não é dono nem Mestre não escreve em ficha alheia (o dono sincroniza o próprio token)
+const q = nhSheetSyncQueue[sheetId] || (nhSheetSyncQueue[sheetId] = {});
+if (hp) q.hp = hp;
+if (armor) q.armor = armor;
+if (syncMax) q.syncMax = true;
+clearTimeout(q.timer);
+q.timer = setTimeout(() => nhFlushSheetSync(sheetId), syncMax ? 0 : 400);
+}
+async function nhFlushSheetSync(sheetId) {
+const q = nhSheetSyncQueue[sheetId];
+if (!q) return;
+delete nhSheetSyncQueue[sheetId];
+const ref = db.collection('fichas').doc(sheetId);
+try {
+const novaRaw = await db.runTransaction(async (tx) => {
+const snap = await tx.get(ref);
+if (!snap.exists) return null;
+const f = snap.data();
+const upd = {};
+const nova = Object.assign({}, f);
+const p = q.hp && q.hp.hp ? nhPart(q.hp.hp) : null;
+if (p) {
+const info = Object.assign({}, f.info || {});
+const infoMax = nhInt(info.hp, 0);
+// Edição manual do máximo (syncMax) vale; dano/cura só grava se a ficha e o token têm o mesmo máximo.
+if (q.syncMax && p.max > 0) { info.hp = p.max; info.hpAtual = p.cur; }
+else if (infoMax > 0 && infoMax === p.max) info.hpAtual = p.cur;
+if (info.hp !== (f.info || {}).hp || info.hpAtual !== (f.info || {}).hpAtual) { upd['info.hp'] = info.hp; upd['info.hpAtual'] = info.hpAtual; nova.info = info; }
+}
+const a = q.armor && q.armor.hp ? nhPart(q.armor.hp) : null;
+if (a && Array.isArray(f.inventario)) {
+const label = q.armor.hp.label;
+const inv = f.inventario.slice();
+const idx = inv.findIndex(it => it && typeof it === 'object' && it.tipo === 'armadura' && it.armorEquipped && (!label || it.name === label));
+if (idx >= 0) {
+const it = Object.assign({}, inv[idx]);
+const itMax = nhInt(it.armorHpMax, 0);
+let mudou = false;
+if (q.syncMax) { it.armorHpMax = a.max; it.armorHp = a.cur; mudou = true; }
+else if (itMax === a.max) { it.armorHp = a.cur; mudou = true; }
+if (mudou) { inv[idx] = it; upd.inventario = inv; nova.inventario = inv; }
+}
+}
+if (!Object.keys(upd).length) return null;
+upd.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+tx.update(ref, upd);
+return nova;
+});
+const sh = novaRaw ? mySheets.find(s => s.id === sheetId) : null;
+if (sh) Object.assign(sh, nhSheetFromFicha(sheetId, novaRaw));
+} catch (err) {
+console.warn('Não foi possível gravar o HP/armadura na ficha:', err);
+}
+}
+// Edição manual do HP/armadura do token (lista "Fichas na mesa"): grava também o máximo na ficha.
+function syncTokenHpToSheet(sheetId, hp) { syncTokenToSheet(sheetId, hp, null, true); }
+function syncTokenArmorToSheet(sheetId, armor) { syncTokenToSheet(sheetId, null, armor, true); }
 const TABLE_QUICK_DICE = [4, 6, 8, 10, 12, 20, 100];
 let tableRollHistory = [];
 function tableRollDie(sides) { return 1 + Math.floor(Math.random() * sides); }
@@ -509,8 +590,10 @@ const action = (targetId && partKeys.length) ? getSelectedDiceAction() : '';
 // cada parte marcada, no token do alvo — sem precisar de nenhum passo
 // manual extra.
 let apply = null;
+let applyError = '';
 if (targetId && partKeys.length && action) {
-apply = await applyRollToBodyPart(targetId, partKeys, action, result.total);
+const r = await applyRollToBodyPart(targetId, partKeys, action, result.total);
+if (r && r.error) applyError = r.error; else apply = r;
 }
 try {
 await db.collection('tables').doc(curTable.id).collection('rolls').add({
@@ -539,6 +622,10 @@ createdAt: firebase.firestore.FieldValue.serverTimestamp()
 input.value = '';
 input.focus();
 updateDiceTargetUiState();
+if (applyError) {
+errEl.textContent = 'A rolagem foi registrada, mas o ' + (action === 'heal' ? 'cura' : 'dano') + ' não foi aplicado: ' + applyError;
+errEl.style.display = 'block';
+}
 } catch (err) {
 errEl.textContent = 'Erro ao registrar a rolagem: ' + err.message;
 errEl.style.display = 'block';

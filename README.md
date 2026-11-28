@@ -51,7 +51,7 @@ O site tem uma área de contas e fichas, no mesmo esquema do Heartsoul, guardada
 | `ficha-editor.html?id=...` | O editor: Salvar e Cancelar no fim da página, avisa se houver alterações não salvas |
 | `perfil.html` | Nome, foto de perfil, sair e excluir conta |
 | `mesa.html` | **Tabletop** (igual ao do Heartsoul, sem chat): mesas, mapas e cenas, tokens das fichas, dados, névoa/visão, iniciativa |
-| `master.html` | Painel do Mestre: todas as fichas, agrupadas por jogador, com busca |
+| `master.html` | Painel do Mestre: aba **Fichas** (todas as fichas, agrupadas por jogador, com busca) e aba **Biblioteca de Monstros e NPCs** |
 
 Arquivos: `css/app.css` (tema), `js/fb.js` (Firebase, topbar, login obrigatório), `js/firebase-config.js` (suas chaves) e `firestore.rules`.
 
@@ -75,7 +75,7 @@ A mesma edição promove qualquer outra pessoa. Quem já tinha a coleção `admi
 
 - Cada jogador vê e edita só as próprias fichas. O Mestre vê e edita todas (isso é garantido pelas regras do Firestore, não só escondido na tela).
 - No editor, nada é gravado até clicar em **Salvar ficha**. Sair com alterações pendentes pede confirmação.
-- A mochila funciona como a do Heartsoul: cada item tem nome, espaço por unidade, quantidade, tipo (comum, consumível ou mochila), imagem e descrição. O limite é 30 de espaço; uma Mochila equipada soma o espaço extra dela. Fichas antigas (30 campos de texto) são convertidas em itens ao abrir.
+- A mochila funciona como a do Heartsoul: cada item tem nome, espaço por unidade, quantidade, tipo (comum, consumível, mochila ou **armadura**), imagem e descrição. O limite é 30 de espaço; uma Mochila equipada soma o espaço extra dela. Fichas antigas (30 campos de texto) são convertidas em itens ao abrir.
 - A ficha mantém o visual de ficha do Never Heroes: logo, blocos com aba em seta, "Espaço 00/30" e, na mochila, o mesmo modelo do HeartSoul: resumo de espaço com medidor e itens com tipo, imagem e descrição.
 - Dom: o dom principal mais o botão **+ Adicionar outro dom** (até 8 extras, cada um com nome e categorias). A EDOM é uma reserva só, compartilhada por todos os doms. Fichas antigas, sem doms extras, abrem normalmente. Os extras ficam no campo `domsExtra` da ficha.
 - Conta: a barra do topo mostra foto, nome e papel (Jogador ou Mestre) em todas as páginas, inclusive no Conceitos. Quem não entrou vê o botão Entrar. No celular a conta fica ao lado do ☰.
@@ -90,10 +90,20 @@ A mesma edição promove qualquer outra pessoa. Quem já tinha a coleção `admi
 
 Portado da Mesa do Heartsoul. Scripts em `js/mesa/`, estilo em `css/mesa.css` e `css/mesa-base.css`.
 
-- O Mestre cria mesas, gera mapas, troca de cena, usa névoa, paredes, portas, luzes, iniciativa e biblioteca de NPCs.
+- O Mestre cria mesas, gera mapas, troca de cena, usa névoa, paredes, portas, luzes, iniciativa e a biblioteca de Monstros e NPCs (a mesma do Painel do Mestre).
 - O jogador entra na mesa com uma ficha: o token usa o nome e o retrato da ficha, e o HP vem de `Informações > HP`.
-- HP é um valor único (a ficha do Never Heroes não tem HP por parte do corpo). O HP do token vale só na mesa.
+- HP é um valor único (a ficha do Never Heroes não tem HP por parte do corpo). Na ficha, **HP** é o máximo e **HP atual** é o de agora (vazio = cheio). O dano e a cura da mesa são gravados no **HP atual** da ficha.
+- **Armadura** (novo tipo de item): tem **HP-Armor** (máximo e atual) e pode ser equipada (só uma por vez). Na mesa, o dano tira primeiro do HP-Armor da armadura equipada e só o que sobra tira do HP. Quando o HP-Armor chega a 0, a armadura quebrou: conserte pelo botão **Consertar** na ficha ou subindo o HP-Armor atual no editor. Equipe e desequipe pela ficha ou pelo painel **Sua mochila** da mesa. A cura não conserta armadura.
+- Rolagem com total negativo (ex.: `1d4-5`) vale 0: não cura nem recarrega a armadura. Se o dano/cura não puder ser aplicado (alvo saiu da mesa, alvo sem HP configurado), a mesa mostra o motivo logo abaixo do campo de dados.
+- Se o HP máximo ou a armadura equipada da ficha mudarem, o token do jogador na mesa acompanha.
 - "Seus recursos" mostra a EDOM e grava na ficha. "Sua mochila" mostra os itens; consumíveis têm "Usar 1", que rola o dado do efeito e desconta 1 da ficha.
 - Ao salvar a ficha no editor, o token dela nas mesas acompanha o novo nome e retrato.
 - Qualquer pessoa logada vê as mesas; só o Mestre cria.
 - **Republique o `firestore.rules`** (Firebase > Firestore > Rules > Publish), senão a Mesa dá erro de permissão.
+
+
+## Biblioteca de Monstros e NPCs (Painel do Mestre)
+
+Em `master.html`, aba **Biblioteca de Monstros e NPCs**: cada modelo tem tipo (Monstro ou NPC), imagem, cor, HP, HP-Armor (opcional) e visão. Cada Mestre vê só a própria biblioteca (coleção `npcTemplates`, já coberta pelo `firestore.rules`).
+No Tabletop, abra **Biblioteca de NPCs/Monstros** e use **+ Mesa** para colocar o token pronto (com HP e HP-Armor) na cena.
+Nenhuma regra nova do Firestore é necessária para HP, armadura ou biblioteca.

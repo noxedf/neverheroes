@@ -485,3 +485,13 @@ a:focus-visible{outline:2px solid var(--crimson-hi);outline-offset:3px}
 }
 @media print{.btn-add,.dom-rm{display:none!important}.dom-card{background:#fff!important;border-color:#999!important}.dom-chip{color:#000!important}}
 @media (prefers-reduced-motion:reduce){.salvo.pend::before{animation:none}}
+
+/* --- armadura (HP-Armor) e HP atual da ficha --- */
+.effect-tag.armor{border-color:var(--steel);color:#b9c6d8}
+.armor-gauge{height:8px;margin:.5rem 0 .2rem;border:1px solid var(--steel);padding:1px;background:var(--coal)}
+.armor-gauge i{display:block;height:100%;background:linear-gradient(90deg,#4e5b6d,#9fb3cc);transition:width .3s}
+.armor-gauge.quebrada i{background:var(--crimson-hi)}
+.res-bar.hp span{background:linear-gradient(90deg,var(--crimson),var(--crimson-hi))}
+.item-type-chip.armor{border-color:var(--steel);color:#b9c6d8}
+.inv-armor-fields{display:grid;gap:.5rem}
+.item-type-chip.armor:has(input:checked){border-color:#9fb3cc;color:#dbe6f3;background:rgba(159,179,204,.12)}

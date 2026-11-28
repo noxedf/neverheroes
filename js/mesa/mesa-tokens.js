@@ -194,7 +194,7 @@ function nhInvItems(sheet) {
 const raw = (sheet && sheet.raw && Array.isArray(sheet.raw.inventario)) ? sheet.raw.inventario : [];
 return raw.map(it => (typeof it === 'string' ? { name: it, espaco: 1, qty: 1, tipo: 'comum' } : (it || {})));
 }
-const NH_TIPO_LABEL = { comum: '📦 Item comum', consumivel: '🧪 Consumível', mochila: '🎒 Mochila' };
+const NH_TIPO_LABEL = { comum: '📦 Item comum', consumivel: '🧪 Consumível', mochila: '🎒 Mochila', armadura: '🛡️ Armadura' };
 function renderMyInventoryBox() {
 const box = document.getElementById('myInventoryBox');
 if (!box) return;
@@ -214,16 +214,21 @@ box.innerHTML = `
 <h4>Sua mochila</h4>
 ${rows.length ? `<div class="inv-card-list">${rows.map(({ it, i: realIdx }) => {
 const consum = it.tipo === 'consumivel';
+const arm = it.tipo === 'armadura';
+const aMax = arm ? Math.max(0, nhInt(it.armorHpMax, 0)) : 0;
+const aCur = arm ? Math.max(0, Math.min(aMax, nhInt(it.armorHp === undefined || it.armorHp === '' ? aMax : it.armorHp, aMax))) : 0;
 const qty = parseInt(it.qty, 10) || 0;
-return `<div class="inv-card${consum ? ' is-consumable' : ''}${it.tipo === 'mochila' ? ' is-backpack' : ''}">
+return `<div class="inv-card${consum ? ' is-consumable' : ''}${it.tipo === 'mochila' ? ' is-backpack' : ''}${arm ? ' is-armor' : ''}">
 <div class="inv-card-head">
 <span class="inv-card-name">${escapeHtml(it.name)}</span>
 <span class="inv-card-qty">× ${qty}</span>
 </div>
 ${it.effectDesc || it.effectValue ? `<div class="item-effect-detail tc-meta">${it.effectValue ? '🎲 ' + escapeHtml(it.effectValue) + ' ' : ''}${escapeHtml(it.effectDesc || '')}</div>` : ''}
+${arm ? `<div class="item-effect-detail tc-meta">🛡 HP-Armor ${aCur}/${aMax}${aMax > 0 && aCur <= 0 ? ' · quebrada' : ''}${it.armorEquipped ? ' · equipada' : ''}</div>` : ''}
 <div class="inv-card-foot">
 <span class="inv-card-kind">${NH_TIPO_LABEL[it.tipo] || NH_TIPO_LABEL.comum}</span>
-${consum ? `<button type="button" class="inv-use-btn" data-mi-use="${realIdx}" ${qty > 0 ? '' : 'disabled'} title="Usa 1 unidade: rola o dado do efeito (se houver) e anuncia na mesa">Usar 1</button>` : `<span>Espaço <b>${Math.round((parseFloat(it.espaco) || 0) * qty * 100) / 100}</b></span>`}
+${arm && aMax > 0 ? `<button type="button" class="inv-use-btn" data-mi-equip="${realIdx}" title="Só uma armadura fica equipada por vez">${it.armorEquipped ? 'Desequipar' : 'Equipar'}</button>` : ''}
+${arm ? '' : consum ? `<button type="button" class="inv-use-btn" data-mi-use="${realIdx}" ${qty > 0 ? '' : 'disabled'} title="Usa 1 unidade: rola o dado do efeito (se houver) e anuncia na mesa">Usar 1</button>` : `<span>Espaço <b>${Math.round((parseFloat(it.espaco) || 0) * qty * 100) / 100}</b></span>`}
 </div>
 </div>`;
 }).join('')}</div>` : '<p class="tc-meta">Mochila vazia. Edite itens na sua ficha.</p>'}
@@ -236,6 +241,27 @@ ${consum ? `<button type="button" class="inv-use-btn" data-mi-use="${realIdx}" $
 box.querySelectorAll('[data-mi-use]').forEach(btn => {
 btn.addEventListener('click', (e) => { e.stopPropagation(); useConsumableItem(sheet.id, parseInt(btn.dataset.miUse, 10)); });
 });
+box.querySelectorAll('[data-mi-equip]').forEach(btn => {
+btn.addEventListener('click', (e) => { e.stopPropagation(); toggleMyArmor(sheet.id, parseInt(btn.dataset.miEquip, 10)); });
+});
+}
+// Equipar/desequipar armadura sem sair da mesa: só uma equipada por vez; o HP-Armor do token passa a ser o dela.
+async function toggleMyArmor(sheetId, idx) {
+const sheet = mySheets.find(s => s.id === sheetId); if (!sheet) return;
+const lista = Array.isArray(sheet.raw.inventario) ? sheet.raw.inventario.slice() : [];
+const alvo = lista[idx]; if (!alvo || typeof alvo !== 'object' || alvo.tipo !== 'armadura') return;
+const vai = !alvo.armorEquipped;
+const nova = lista.map((it, j) => (it && typeof it === 'object') ? Object.assign({}, it, { armorEquipped: j === idx && vai }) : it);
+try {
+await db.collection('fichas').doc(sheetId).update({ inventario: nova, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+Object.assign(sheet, nhSheetFromFicha(sheetId, Object.assign({}, sheet.raw, { inventario: nova })));
+await db.collection('tables').doc(curTable.id).collection('tokens').doc(curUser.uid)
+.update({ armor: nhArmorFromSheet(sheet), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+renderMyInventoryBox();
+} catch (err) {
+console.error('Erro ao equipar a armadura:', err);
+alert('Não foi possível equipar a armadura: ' + (err.code || err.message));
+}
 }
 // Usar 1 unidade de um consumível: se tiver dado no efeito (ex.: "1d8+2") rola pelo motor da mesa
 // e posta no histórico de rolagens; sem dado, avisa no histórico de rolagens. Depois desconta 1 da quantidade na ficha.
@@ -316,7 +342,7 @@ updatedAt: firebase.firestore.FieldValue.serverTimestamp()
 // visão ligada (revelam a névoa ao redor de si) — ver DEFAULT_VISION_RADIUS_CELLS.
 if (!existing.exists) {
 tokenData.hp = nhHpFromSheet(sheet);
-tokenData.armor = defaultTokenArmor();
+tokenData.armor = nhArmorFromSheet(sheet);
 tokenData.visionOn = true;
 tokenData.visionRadius = DEFAULT_VISION_RADIUS_CELLS;
 tokenData.visionMode = '360';
@@ -390,7 +416,7 @@ npc: true, color: template.color || pickDefaultColor((template.name || 'npc') + 
 sceneId: curTable.activeSceneId,
 x: snapAxisToGrid(0.5, baseMapW, boardCellPx), y: snapAxisToGrid(0.5, baseMapH, boardCellPx),
 hp,
-armor: defaultTokenArmor(),
+armor: (parseInt(template.armorHp, 10) > 0) ? { hp: { max: parseInt(template.armorHp, 10), cur: parseInt(template.armorHp, 10), label: 'Armadura' } } : defaultTokenArmor(),
 visionOn: !!template.visionOn, visionRadius: template.visionRadius || DEFAULT_VISION_RADIUS_CELLS,
 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
 });
@@ -637,7 +663,7 @@ delete tokenAuraElCache[tok.id];
 // imagem piscaria continuamente pros outros jogadores vendo o token se
 // mover. x/y ficam de fora de propósito desta "assinatura".
 const rot = tok.rot || 0;
-const sig = JSON.stringify([tok.image || '', tok.name || '', rot, tok.hp || null, !!tok.prop]);
+const sig = JSON.stringify([tok.image || '', tok.name || '', rot, tok.hp || null, tok.armor || null, !!tok.prop]);
 if (el.dataset.sig !== sig) {
 el.dataset.sig = sig;
 el.innerHTML = tok.image
@@ -652,6 +678,7 @@ updateSelectionHandles();
 renderTokenInspectPanel();
 renderMyResourcesBox();
 renderMyInventoryBox();
+nhScheduleReconcile();
 // A lista de tokens (ou algum campo deles, como visão/alcance/HP) pode
 // ter mudado — mais seguro forçar recálculo completo aqui em vez de
 // tentar adivinhar se foi só posição (o caminho "dirty-rect" rápido é
@@ -777,7 +804,9 @@ if (!groupDefs.some(([key]) => key === activeGroup)) activeGroup = null;
 // OUTRO jogador na lista não vê mais o número; se quiser saber como o
 // alvo está, usa o painel "🎯 Inspecionar" no mapa (clique no token),
 // que mostra só a % de desgaste por parte do corpo, não o valor bruto.
-const miniHp = (!t.prop && sumMax && canEdit) ? `<span class="tr-mini-hp" title="HP total (soma das partes)">❤ ${sumCur}/${sumMax}</span>` : '';
+const armorCur = BODY_PARTS_TABLE.reduce((a, [k]) => a + ((armor[k] && armor[k].cur) || 0), 0);
+const armorMax = BODY_PARTS_TABLE.reduce((a, [k]) => a + ((armor[k] && armor[k].max) || 0), 0);
+const miniHp = (!t.prop && sumMax && canEdit) ? `<span class="tr-mini-hp" title="HP total">❤ ${sumCur}/${sumMax}</span>${armorMax ? `<span class="tr-mini-hp tr-mini-armor" title="HP-Armor (a armadura absorve o dano antes do HP)">🛡 ${armorCur}/${armorMax}</span>` : ''}` : '';
 // Posição na iniciativa (se este token estiver na lista de combate) —
 // dá pra ver de relance sem precisar abrir o painel "⚔️ Iniciativa" à parte.
 const initEntry = liveInitiative[t.id];
@@ -870,6 +899,14 @@ const part = hp[k] || { max: 0, cur: 0 };
 return `<span class="hp-part">${label}:
 <input type="number" data-hp-cur="${t.id}" data-part="${k}" value="${part.cur}" title="HP atual — ${label}">
 / <input type="number" data-hp-max="${t.id}" data-part="${k}" value="${part.max}" title="HP máximo — ${label}">
+</span>`;
+}).join('')}
+${BODY_PARTS_TABLE.map(([k]) => {
+const ap = armor[k] || { max: 0, cur: 0 };
+if (t.sheetId) return ap.max ? `<span class="hp-part">🛡️ ${escapeHtml(ap.label || 'Armadura')}: ${ap.cur} / ${ap.max} <small class="tc-meta">(vem da ficha)</small></span>` : '';
+return `<span class="hp-part">🛡️ HP-Armor:
+<input type="number" min="0" data-armor-cur="${t.id}" data-part="${k}" value="${ap.cur || 0}" title="HP-Armor atual — a armadura absorve o dano antes do HP">
+/ <input type="number" min="0" data-armor-max="${t.id}" data-part="${k}" value="${ap.max || 0}" title="HP-Armor máximo">
 </span>`;
 }).join('')}
 </div>
@@ -2565,3 +2602,60 @@ errEl.textContent = 'Erro ao enviar mapa: ' + err.message;
 errEl.classList.remove('hidden');
 }
 }
+
+// ---------- Mantém o token do jogador e a ficha dele de acordo ----------
+// Regra: o token é a verdade do dia a dia (dano/cura na mesa). A ficha é a verdade do equipamento e do HP máximo.
+//  - se o máximo (ou a armadura equipada) é diferente na ficha, o token passa a seguir a ficha;
+//  - se o máximo é igual e só o valor atual mudou, a ficha recebe o valor atual do token.
+// Cada jogador reconcilia o PRÓPRIO token (é o que garante a ficha mesmo quando outra pessoa deu o dano).
+let nhReconcileSig = '';
+let nhReconcileTimer = null;
+let nhReconciling = false;
+function nhScheduleReconcile() {
+const tok = curUser && liveTokens[curUser.uid];
+if (!tok || !tok.sheetId || tok.prop || tok.npc) return;
+const sig = JSON.stringify([tok.sheetId, tok.hp || null, tok.armor || null, tok.sheetRev || 0]);
+if (sig === nhReconcileSig) return;
+nhReconcileSig = sig;
+clearTimeout(nhReconcileTimer);
+nhReconcileTimer = setTimeout(nhReconcileOwnToken, 900); // dá tempo de uma gravação em curso na ficha terminar
+}
+async function nhReconcileOwnToken() {
+if (nhReconciling) { nhScheduleReconcileLater(); return; }
+const first = curUser && liveTokens[curUser.uid];
+if (!first || !first.sheetId) return;
+nhReconciling = true;
+try {
+const snap = await db.collection('fichas').doc(first.sheetId).get();
+if (!snap.exists) return;
+let sheet = mySheets.find(s => s.id === first.sheetId);
+const fresh = nhSheetFromFicha(snap.id, snap.data());
+if (sheet) Object.assign(sheet, fresh); else sheet = fresh;
+const tok = liveTokens[curUser.uid]; // o mais recente
+if (!tok || tok.sheetId !== sheet.id) return;
+const tokUpd = {};
+let sheetHp = null, sheetArmor = null;
+if (sheet.hpMax) {
+const p = nhPart(tok.hp && tok.hp.hp);
+if (p.max !== sheet.hpMax) tokUpd.hp = { hp: { max: sheet.hpMax, cur: sheet.hpCur } };
+else if (p.cur !== sheet.hpCur) sheetHp = { hp: p };
+}
+const ta = nhPart(tok.armor && tok.armor.hp);
+const tl = (tok.armor && tok.armor.hp && tok.armor.hp.label) || '';
+const sa = sheet.armor;
+if (!sa) { if (ta.max > 0) tokUpd.armor = { hp: { max: 0, cur: 0 } }; }
+else if (ta.max !== sa.max || tl !== sa.label) tokUpd.armor = nhArmorFromSheet(sheet);
+else if (ta.cur !== sa.cur) sheetArmor = { hp: Object.assign({}, ta, { label: sa.label }) };
+if (Object.keys(tokUpd).length) {
+tokUpd.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+await db.collection('tables').doc(curTable.id).collection('tokens').doc(curUser.uid).update(tokUpd);
+} else if (sheetHp || sheetArmor) {
+syncTokenToSheet(sheet.id, sheetHp, sheetArmor, false);
+}
+} catch (err) {
+console.warn('Não foi possível conciliar o token com a ficha:', err);
+} finally {
+nhReconciling = false;
+}
+}
+function nhScheduleReconcileLater() { clearTimeout(nhReconcileTimer); nhReconcileTimer = setTimeout(nhReconcileOwnToken, 900); }

@@ -2,7 +2,8 @@ import { db, guard, renderTopbar, el } from "./fb.js";
 import { doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { aviso, confirmar } from "./ui.js";
 import { ico } from "./icons.js";
-import { ampliarImagem, STATUS, esc, fmt, num, normalizar, nomesNaoVazios, resumoEspaco, tipoRotulo, tipoIcone } from "./ficha-shared.js";
+import { ampliarImagem, STATUS, esc, fmt, num, normalizar, nomesNaoVazios, resumoEspaco, tipoRotulo, tipoIcone, hpDaFicha } from "./ficha-shared.js";
+import { avisarMesas } from "./ficha-mesa-sync.js";
 
 const { user, profile } = await guard();
 const content = document.getElementById("content");
@@ -27,6 +28,12 @@ renderTopbar(profile, dono ? "fichas" : "master", "Ficha de personagem");
 document.title = (data.info.nome || "Ficha") + " | Never Heroes";
 
 const dash = (v) => (v === "" || v == null ? "—" : esc(v));
+function hpTexto(info) {
+  const h = hpDaFicha(info);
+  if (!h.max) return dash(info.hp);
+  const tem = info.hpAtual !== "" && info.hpAtual != null;
+  return tem ? h.cur + " / " + h.max : String(h.max);
+}
 
 function barraEdom(atual, max) {
   const m = num(max, 0), a = num(atual, 0);
@@ -39,6 +46,8 @@ function cartaoItem(it, i) {
   const sub = fmt(num(it.espaco, 0) * (it.qty || 0));
   const usar = it.tipo === "consumivel" && podeEditar && it.qty > 0
     ? `<button type="button" class="btn mini sec" data-usar="${i}">Usar 1</button>` : "";
+  const armaduraBtns = it.tipo === "armadura" && podeEditar && it.armorHpMax > 0
+    ? `<button type="button" class="btn mini sec" data-equipar="${i}">${it.armorEquipped ? "Desequipar" : "Equipar"}</button>${it.armorHp < it.armorHpMax ? `<button type="button" class="btn mini sec" data-reparar="${i}">Consertar</button>` : ""}` : "";
   return `<article class="inv-card is-${it.tipo}">
     <div class="inv-card-head">
       ${it.image ? `<img loading="lazy" decoding="async" src="${it.image}" alt="${esc(it.name)}" class="inv-card-thumb">` : `<span class="inv-card-icon">${tipoIcone(it.tipo)}</span>`}
@@ -46,9 +55,11 @@ function cartaoItem(it, i) {
       <span class="inv-card-qty" title="Quantidade">×${it.qty}</span>
     </div>
     ${it.tipo === "consumivel" ? `<div class="inv-card-tags"><span class="effect-tag">${ico("flask")} Consumível</span>${it.effectValue ? `<span class="effect-tag dice">${ico("die")} ${esc(it.effectValue)}</span>` : ""}</div>${it.effectDesc ? `<p class="inv-card-desc"><b>Efeito:</b> ${esc(it.effectDesc)}</p>` : ""}` : ""}
+    ${it.tipo === "armadura" ? `<div class="inv-card-tags"><span class="effect-tag armor">${ico("shield")} Armadura ${it.armorEquipped ? "(equipada)" : "(guardada)"}</span><span class="effect-tag">HP-Armor ${it.armorHp}/${it.armorHpMax}${it.armorHpMax > 0 && it.armorHp <= 0 ? " · quebrada" : ""}</span></div>
+      <div class="armor-gauge${it.armorHpMax > 0 && it.armorHp <= 0 ? " quebrada" : ""}"><i style="width:${it.armorHpMax > 0 ? Math.max(0, Math.min(100, (it.armorHp / it.armorHpMax) * 100)) : 0}%"></i></div>` : ""}
     ${it.tipo === "mochila" ? `<div class="inv-card-tags"><span class="effect-tag backpack">${ico("bag")} Mochila ${it.backpackEquipped ? "(equipada)" : "(guardada)"}</span><span class="effect-tag">+${fmt(it.backpackBonus)} espaço</span></div>` : ""}
     ${it.description ? `<p class="inv-card-desc">${esc(it.description)}</p>` : ""}
-    <div class="inv-card-foot"><span class="inv-card-kind">${tipoRotulo(it.tipo)}</span><span>${fmt(it.espaco)} por unidade · subtotal <b>${sub}</b></span>${usar}</div>
+    <div class="inv-card-foot"><span class="inv-card-kind">${tipoRotulo(it.tipo)}</span><span>${fmt(it.espaco)} por unidade · subtotal <b>${sub}</b></span>${usar}${armaduraBtns}</div>
   </article>`;
 }
 
@@ -82,11 +93,12 @@ function render() {
             ${linha("", "Nome", dash(nome))}${linha("", "Idade", dash(i.idade))}${linha("", "Altura", dash(i.altura))}
           </div>
           <div>
-            ${linha("star", "Fama", dash(i.fama))}${linha("heart", "HP", dash(i.hp), "rosa")}${linha("coin", "Dinheiro", dash(i.money), "verde")}
+            ${linha("star", "Fama", dash(i.fama))}${linha("heart", "HP", hpTexto(i), "rosa")}${linha("coin", "Dinheiro", dash(i.money), "verde")}
             ${linha("brain", "Sanidade", dash(i.sanidade) + (i.sanidade === "" || i.sanidade == null ? "" : "%"), "rosa")}
           </div>
         </div>
         </div>
+        ${(() => { const h = hpDaFicha(i); return h.max && i.hpAtual !== "" && i.hpAtual != null ? `<div class="res-bar hp"><span style="width:${Math.round((h.cur / h.max) * 100)}%"></span></div>` : ""; })()}
         <div class="res-bar san"><span style="width:${Math.max(0, Math.min(100, num(i.sanidade, 0)))}%"></span></div>
       </div>
     </section>
@@ -146,6 +158,34 @@ function render() {
   document.getElementById("btnImprimir").onclick = () => print();
   content.querySelectorAll("[data-zoom]").forEach((im) => im.addEventListener("click", () => ampliarImagem(im.src)));
   content.querySelectorAll("[data-usar]").forEach((b) => b.addEventListener("click", () => usar(parseInt(b.dataset.usar, 10), b)));
+  content.querySelectorAll("[data-equipar]").forEach((b) => b.addEventListener("click", () => equipar(parseInt(b.dataset.equipar, 10), b)));
+  content.querySelectorAll("[data-reparar]").forEach((b) => b.addEventListener("click", () => reparar(parseInt(b.dataset.reparar, 10), b)));
+}
+
+async function salvarInventario(antes, btn, msg) {
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "fichas", id), { inventario: data.inventario, updatedAt: serverTimestamp() });
+    avisarMesas(db, raw.ownerUid, id, data, false);
+    render(); aviso(msg, "ok");
+  } catch (e) {
+    data.inventario = antes; btn.disabled = false;
+    aviso("Não foi possível salvar (" + (e.code || e.message) + ").");
+  }
+}
+// Só uma armadura equipada por vez.
+async function equipar(i, btn) {
+  const it = data.inventario[i]; if (!it || it.tipo !== "armadura") return;
+  const antes = data.inventario.map((x) => ({ ...x }));
+  const vaiEquipar = !it.armorEquipped;
+  data.inventario.forEach((x, j) => { x.armorEquipped = j === i && vaiEquipar; });
+  await salvarInventario(antes, btn, vaiEquipar ? it.name + " equipada." : it.name + " guardada.");
+}
+async function reparar(i, btn) {
+  const it = data.inventario[i]; if (!it || it.tipo !== "armadura") return;
+  const antes = data.inventario.map((x) => ({ ...x }));
+  it.armorHp = it.armorHpMax;
+  await salvarInventario(antes, btn, it.name + " consertada.");
 }
 
 async function usar(i, btn) {

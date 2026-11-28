@@ -33,6 +33,7 @@ let npcLibEditingId = null;
 let npcLibFormOpen = null;
 let npcLibSearch = '';
 let npcLibSort = 'name';
+let npcLibKindFilter = '';
 async function fetchNpcTemplates(uid) {
 const snap = await db.collection('npcTemplates').where('ownerId', '==', uid).get();
 const list = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
@@ -47,6 +48,7 @@ npcLibEditingId = null;
 npcLibFormOpen = null;
 npcLibSearch = '';
 npcLibSort = 'name';
+npcLibKindFilter = '';
 loadAndRenderNpcLibrary(box, opts);
 }
 async function loadAndRenderNpcLibrary(box, opts) {
@@ -67,6 +69,7 @@ const term = npcLibSearch.trim().toLowerCase();
 let list = term
 ? npcLibTemplates.filter(t => (t.name || '').toLowerCase().includes(term))
 : npcLibTemplates.slice();
+if (npcLibKindFilter) list = list.filter(t => (t.kind || 'monstro') === npcLibKindFilter);
 if (npcLibSort === 'hp-desc') list.sort((a, b) => npcLibTotalHp(b) - npcLibTotalHp(a));
 else if (npcLibSort === 'hp-asc') list.sort((a, b) => npcLibTotalHp(a) - npcLibTotalHp(b));
 return list;
@@ -94,12 +97,23 @@ Cor (aura e contorno na mesa)
 </div>
 ${editing && editing.image ? `<img src="${escapeHtml(editing.image)}" alt="" class="npc-lib-preview">` : ''}
 </div>
-<p class="npc-lib-subhead">HP padrão por parte do corpo</p>
+<p class="npc-lib-subhead">HP padrão</p>
 <div class="npc-lib-hp-grid">
 ${NPC_LIB_BODY_PARTS.map(([k, label]) => `
 <label class="npc-lib-hp-field">${label}
 <input type="number" min="0" step="1" data-npc-lib-hp="${k}" value="${formHp[k]}">
 </label>`).join('')}
+</div>
+<div class="npc-lib-hp-grid" style="margin-top:8px;">
+<label class="npc-lib-hp-field">🛡 HP-Armor (opcional)
+<input type="number" min="0" step="1" id="npcLibArmor" value="${(editing && editing.armorHp) || 0}" title="Durabilidade da armadura: o dano tira daqui antes de tirar do HP">
+</label>
+<label class="npc-lib-hp-field">Tipo
+<select id="npcLibKind">
+<option value="monstro"${((editing && editing.kind) || 'monstro') === 'monstro' ? ' selected' : ''}>Monstro</option>
+<option value="npc"${((editing && editing.kind) || 'monstro') === 'npc' ? ' selected' : ''}>NPC</option>
+</select>
+</label>
 </div>
 <label class="inv-consumable-toggle npc-lib-vision-toggle">
 <input type="checkbox" id="npcLibVisionOn" ${visionOn ? 'checked' : ''}>
@@ -124,6 +138,11 @@ ${npcLibTemplates.length > 1 ? `
 <span class="npc-lib-search-icon">🔍</span>
 <input type="text" id="npcLibSearch" placeholder="Buscar por nome…" value="${escapeHtml(npcLibSearch)}">
 </span>
+<select id="npcLibKindSel" title="Filtrar por tipo">
+<option value=""${npcLibKindFilter === '' ? ' selected' : ''}>Todos</option>
+<option value="monstro"${npcLibKindFilter === 'monstro' ? ' selected' : ''}>Monstros</option>
+<option value="npc"${npcLibKindFilter === 'npc' ? ' selected' : ''}>NPCs</option>
+</select>
 <select id="npcLibSort">
 <option value="name"${npcLibSort === 'name' ? ' selected' : ''}>Nome A-Z</option>
 <option value="hp-desc"${npcLibSort === 'hp-desc' ? ' selected' : ''}>Maior HP</option>
@@ -151,6 +170,11 @@ if (searchEl) searchEl.addEventListener('input', () => {
 npcLibSearch = searchEl.value;
 refreshNpcLibCards(box, opts);
 });
+const kindSel = box.querySelector('#npcLibKindSel');
+if (kindSel) kindSel.addEventListener('change', () => {
+npcLibKindFilter = kindSel.value;
+refreshNpcLibCards(box, opts);
+});
 const sortEl = box.querySelector('#npcLibSort');
 if (sortEl) sortEl.addEventListener('change', () => {
 npcLibSort = sortEl.value;
@@ -160,11 +184,11 @@ bindNpcLibCardEvents(box, opts);
 }
 function npcLibCardsHtml(opts) {
 if (npcLibTemplates.length === 0) {
-return `<div class="npc-lib-empty"><span class="es-icon npc-lib-empty-icon">🗃️</span><p>Nenhum NPC salvo ainda.<br>Preencha o formulário acima pra começar seu bestiário.</p></div>`;
+return `<div class="npc-lib-empty"><span class="es-icon npc-lib-empty-icon">🗃️</span><p>Nada salvo ainda.<br>Preencha o formulário acima pra começar seu bestiário.</p></div>`;
 }
 const list = npcLibFilteredList();
 if (list.length === 0) {
-return `<div class="npc-lib-empty"><span class="es-icon npc-lib-empty-icon">🔍</span><p>Nenhum NPC encontrado com esse nome.</p></div>`;
+return `<div class="npc-lib-empty"><span class="es-icon npc-lib-empty-icon">🔍</span><p>Nada encontrado com esse filtro.</p></div>`;
 }
 return `<div class="npc-lib-list">${list.map((t, i) => {
 const totalHp = npcLibTotalHp(t);
@@ -179,7 +203,9 @@ ${t.image
 <div class="npc-lib-info">
 <b>${escapeHtml(t.name || 'Sem nome')}</b>
 <span class="npc-lib-badges">
+<span class="npc-lib-badge">${(t.kind || 'monstro') === 'npc' ? '🧑 NPC' : '👹 Monstro'}</span>
 <span class="npc-lib-badge npc-lib-badge-hp">❤ ${totalHp} HP</span>
+${(t.armorHp || 0) > 0 ? `<span class="npc-lib-badge npc-lib-badge-armor">🛡 ${t.armorHp}</span>` : ''}
 ${t.visionOn ? '<span class="npc-lib-badge npc-lib-badge-vision">👁 visão</span>' : ''}
 </span>
 </div>
@@ -234,9 +260,13 @@ const inp = box.querySelector(`[data-npc-lib-hp="${k}"]`);
 hp[k] = Math.max(0, parseInt(inp.value, 10) || 0);
 });
 const editing = npcLibEditingId ? npcLibTemplates.find(t => t.id === npcLibEditingId) : null;
+const armorEl = box.querySelector('#npcLibArmor');
+const kindEl = box.querySelector('#npcLibKind');
 const data = {
 ownerId: opts.uid,
 name,
+kind: kindEl && kindEl.value === 'npc' ? 'npc' : 'monstro',
+armorHp: Math.max(0, parseInt(armorEl && armorEl.value, 10) || 0),
 color: colorEl.value || '#8f7a4c',
 hp,
 visionOn: !!visionOnEl.checked,
