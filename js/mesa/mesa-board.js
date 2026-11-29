@@ -546,6 +546,14 @@ liveDragPositions = {}; liveDragRotations = {};
 liveInitiative = {}; activeInitiativeId = null; initiativeRound = 1;
 selectedTokenId = null; handleDraggingTokenId = null; inspectedTokenId = null;
 curScenes = []; lastRenderedSceneId = undefined;
+// Estado da mesa que acabou de fechar não pode vazar para a próxima que for aberta.
+liveTokens = {}; liveTemplates = {};
+multiSelectedIds.clear();
+Object.values(tokenElCache).forEach(el => el.remove()); tokenElCache = {};
+Object.values(tokenAuraElCache).forEach(el => el.remove()); tokenAuraElCache = {};
+rollsPublicMap = {}; rollsMineMap = {}; tableRollHistory = [];
+clearTimeout(nhReconcileTimer); nhReconcileSig = '';
+renderTableDiceLog();
 curTable = null;
 const boardView = document.getElementById('boardView');
 boardView.style.display = 'none';

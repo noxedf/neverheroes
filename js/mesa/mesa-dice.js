@@ -71,17 +71,23 @@ const targetRow = document.getElementById('diceTargetRow');
 const emptyHint = document.getElementById('diceTargetEmpty');
 if (!select) return;
 const prevValue = select.value;
-const tokens = Object.values(liveTokens).filter(t => isTokenInActiveScene(t) && !t.prop);
+const tokens = Object.values(liveTokens).filter(t => isTokenInActiveScene(t) && !t.prop && isTokenVisibleToViewer(t));
 if (!tokens.length) {
 if (targetRow) targetRow.classList.add('hidden');
 if (emptyHint) emptyHint.classList.remove('hidden');
 select.innerHTML = '<option value="">— sem alvo (rolagem livre) —</option>';
 select.value = '';
+select.dataset.sig = 'empty';
 updateDiceTargetUiState();
 return;
 }
 if (targetRow) targetRow.classList.remove('hidden');
 if (emptyHint) emptyHint.classList.add('hidden');
+// Só recria as opções se a lista (ids/nomes) mudou: dano e cura mexem no token a toda hora e
+// refazer o <select> fechava a lista aberta e podia perder o alvo escolhido.
+const optSig = tokens.map(t => t.id + '|' + (t.name || '')).join('~');
+if (select.dataset.sig === optSig) { updateDiceTargetUiState(); return; }
+select.dataset.sig = optSig;
 const options = tokens.map(t => `<option value="${t.id}">${escapeHtml(t.name || 'Token')}</option>`).join('');
 select.innerHTML = `<option value="">— sem alvo (rolagem livre) —</option>${options}`;
 if (prevValue && tokens.some(t => t.id === prevValue)) select.value = prevValue;
@@ -197,6 +203,17 @@ const sh = novaRaw ? mySheets.find(s => s.id === sheetId) : null;
 if (sh) Object.assign(sh, nhSheetFromFicha(sheetId, novaRaw));
 } catch (err) {
 console.warn('Não foi possível gravar o HP/armadura na ficha:', err);
+// Uma nova tentativa (até 2), exceto se for falta de permissão — evita laço infinito.
+const tries = q.tries || 0;
+if (tries < 2 && !(err && err.code === 'permission-denied')) {
+const nq = nhSheetSyncQueue[sheetId] || (nhSheetSyncQueue[sheetId] = {});
+if (!nq.hp && q.hp) nq.hp = q.hp;
+if (!nq.armor && q.armor) nq.armor = q.armor;
+if (q.syncMax) nq.syncMax = true;
+nq.tries = tries + 1;
+clearTimeout(nq.timer);
+nq.timer = setTimeout(() => nhFlushSheetSync(sheetId), 2000);
+}
 }
 }
 // Edição manual do HP/armadura do token (lista "Fichas na mesa"): grava também o máximo na ficha.
@@ -252,8 +269,8 @@ const parts = [];
 for (const term of terms) {
 const dMatch = term.text.match(/^(\d*)d(\d+)$/);
 if (dMatch) {
-let n = dMatch[1] ? parseInt(dMatch[1], 10) : 1;
-n = Math.max(1, Math.min(30, n));
+const n = dMatch[1] ? parseInt(dMatch[1], 10) : 1;
+if (n < 1 || n > 30) return { error: 'Use de 1 a 30 dados por termo (ex.: 2d6).' };
 const sides = parseInt(dMatch[2], 10);
 if (!sides || sides < 2 || sides > 1000) return { error: 'Escolha dados entre d2 e d1000.' };
 diceCount += n;
@@ -320,6 +337,12 @@ renderTableDiceLog();
 function tsMillis(ts) {
 if (!ts) return 0;
 return ts.toDate ? ts.toDate().getTime() : new Date(ts).getTime();
+}
+// O detalhe da rolagem é gravado por qualquer cliente: escapa tudo e só devolve como HTML
+// o destaque <b> que o próprio parser gera (dados mantidos em vantagem/desvantagem).
+function safeRollDetailHtml(detail) {
+return escapeHtml(String(detail == null ? '' : detail))
+.replace(/&lt;b style=&quot;color:var\(--gold-dim\)&quot;&gt;(\d+)&lt;\/b&gt;/g, '<b style="color:var(--gold-dim)">$1</b>');
 }
 function showRollsSyncError(context, err) {
 console.error(`Erro ao sincronizar rolagens (${context}):`, err);
@@ -402,7 +425,7 @@ return `
 <span class="de-cmd">${escapeHtml(h.label)}${h.byName ? ` · ${escapeHtml(h.byName)}` : ''}${h.hidden ? ' · 🙈 oculta' : ''}</span>
 <span class="de-total${h.isNat20 ? ' crit' : ''}${h.isNat1 ? ' fail' : ''}">${h.total}</span>
 </div>
-<div class="de-detail">${h.detail}${h.isNat20 ? ' · 🎉 20 natural!' : ''}${h.isNat1 ? ' · 💀 1 natural' : ''}</div>
+<div class="de-detail">${safeRollDetailHtml(h.detail)}${h.isNat20 ? ' · 🎉 20 natural!' : ''}${h.isNat1 ? ' · 💀 1 natural' : ''}</div>
 ${h.applyAction ? `
 <div class="de-apply">
 ${h.applyAction === 'heal'
@@ -485,7 +508,7 @@ el.innerHTML = `
 <div class="dice-toast-body">
 <span class="dice-toast-who">${escapeHtml(entry.byName || 'Alguém')}${entry.hidden ? ' · 🙈' : ''}</span>
 <span class="dice-toast-cmd">${escapeHtml(entry.label)}</span>
-${entry.detail ? `<span class="dice-toast-detail">${escapeHtml(String(entry.detail))}</span>` : ''}
+${entry.detail ? `<span class="dice-toast-detail">${escapeHtml(String(entry.detail).replace(/<[^>]*>/g, ''))}</span>` : ''}
 </div>`;
 layer.appendChild(el);
 const totalEl = el.querySelector('.dice-toast-total');
@@ -563,7 +586,18 @@ const m = Math.round(Number(mod) || 0);
 const cmd = m === 0 ? 'd20' : (m > 0 ? `d20+${m}` : `d20-${Math.abs(m)}`);
 return parseTableRollCommand(cmd);
 }
+// Trava: enquanto a rolagem (e o dano/cura no alvo) não termina, um segundo clique ou Enter
+// repetido não dispara outra — antes o dano era aplicado duas vezes.
+let diceRolling = false;
 async function doTableRoll() {
+if (diceRolling) return;
+diceRolling = true;
+const rollBtn = document.getElementById('diceRollBtn');
+if (rollBtn) rollBtn.disabled = true;
+try { await doTableRollInner(); }
+finally { diceRolling = false; if (rollBtn) rollBtn.disabled = false; }
+}
+async function doTableRollInner() {
 const input = document.getElementById('diceCmdInput');
 const errEl = document.getElementById('diceErr');
 const hideChk = document.getElementById('diceHideChk');

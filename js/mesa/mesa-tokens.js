@@ -340,6 +340,12 @@ updatedAt: firebase.firestore.FieldValue.serverTimestamp()
 // criado — se já existir (ex.: "Atualizar aparência"), o HP e a visão
 // já ajustados na sessão são preservados. Fichas de jogador nascem com
 // visão ligada (revelam a névoa ao redor de si) — ver DEFAULT_VISION_RADIUS_CELLS.
+// Trocar para OUTRA ficha também recomeça o HP/armadura: antes o token mantinha o HP do personagem anterior.
+const trocouFicha = existing.exists && existing.data().sheetId && existing.data().sheetId !== sheet.id;
+if (trocouFicha) {
+tokenData.hp = nhHpFromSheet(sheet);
+tokenData.armor = nhArmorFromSheet(sheet);
+}
 if (!existing.exists) {
 tokenData.hp = nhHpFromSheet(sheet);
 tokenData.armor = nhArmorFromSheet(sheet);
@@ -1169,6 +1175,7 @@ const hp = Object.assign({}, defaultTokenHp(), tok.hp || {});
 const part = Object.assign({ max: 0, cur: 0 }, hp[partKey] || {});
 part[field] = value;
 if (field === 'max' && part.cur > value) part.cur = value; // não deixa o atual passar do novo máximo
+if (field === 'cur' && part.cur > part.max) part.cur = part.max; // nem o atual passar do máximo
 hp[partKey] = part;
 try {
 await db.collection('tables').doc(curTable.id).collection('tokens').doc(tokenId)
@@ -1191,6 +1198,7 @@ const armor = Object.assign({}, defaultTokenArmor(), tok.armor || {});
 const part = Object.assign({ max: 0, cur: 0 }, armor[partKey] || {});
 part[field] = value;
 if (field === 'max' && part.cur > value) part.cur = value; // não deixa o atual passar do novo máximo
+if (field === 'cur' && part.cur > part.max) part.cur = part.max; // nem o atual passar do máximo
 armor[partKey] = part;
 try {
 await db.collection('tables').doc(curTable.id).collection('tokens').doc(tokenId)
@@ -1554,7 +1562,7 @@ async function upsertInitiativeEntry(opts) {
 const id = opts.id || opts.tokenId || ('m_' + Math.random().toString(36).slice(2, 9));
 const data = {
 name: (opts.name || 'Sem nome').slice(0, 40),
-by: (curUser && curUser.uid) || null,
+by: (liveInitiative[id] && liveInitiative[id].by) || (curUser && curUser.uid) || null,
 tokenId: opts.tokenId || null,
 kind: opts.kind || 'npc'
 };
@@ -2654,6 +2662,7 @@ syncTokenToSheet(sheet.id, sheetHp, sheetArmor, false);
 }
 } catch (err) {
 console.warn('Não foi possível conciliar o token com a ficha:', err);
+nhReconcileSig = ''; // permite tentar de novo na próxima atualização do token
 } finally {
 nhReconciling = false;
 }
